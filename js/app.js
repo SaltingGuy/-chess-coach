@@ -12,7 +12,8 @@
     { href: '#/analysis', label: 'Game Analysis', icon: '⌕', match: /^\/analysis/ },
     { href: '#/practice', label: 'Practice', icon: '♟', match: /^\/practice/ },
     { href: '#/board', label: 'Board', icon: '▦', match: /^\/board/ },
-    { href: '#/progress', label: 'Progress', icon: '↗', match: /^\/progress/ }
+    { href: '#/progress', label: 'Progress', icon: '↗', match: /^\/progress/ },
+    { href: '#/lichess', label: 'Mirage on Lichess', icon: '🎭', match: /^\/lichess/ }
   ];
   var MOBILE = ['#/', '#/tactics', '#/openings', '#/practice', '#/analysis'];
 
@@ -112,6 +113,7 @@
       else if (p0 === 'progress' && parts[1] === 'test') cleanup = V.skillTest(view, parts[2]);
       else if (p0 === 'progress' && parts[1] === 'notebook') V.notebook(view);
       else if (p0 === 'progress') V.progress(view);
+      else if (p0 === 'lichess') cleanup = V.lichess(view);
       else if (PLACEHOLDERS[p0]) V.placeholder(view, PLACEHOLDERS[p0]);
       else view.innerHTML = '<h1>Page not found</h1><p><a href="#/">Go to the dashboard</a></p>';
     } catch (err) {
