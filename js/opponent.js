@@ -77,7 +77,14 @@
       w: { castle: 30, trade: 10, develop: 12, shelter: -30 }, win: 0.5, slip: 0.3
     }
   };
-  var STYLE_ORDER = ['beginner', 'trapper', 'aggressive', 'tactical', 'defensive', 'positional', 'solid'];
+  // Mirage (js/mirage.js) chooses its own moves; this entry only gives it a name and a card.
+  STYLES.mirage = {
+    name: 'Mirage, the Deceiver', icon: '🎭', mirage: true,
+    short: 'Your deceptive style as a bot: plays your repertoire, keeps the tension and sets traps that are still sound. Ahead, it stops tricking and converts; behind, it swindles.',
+    teaches: 'Seeing hidden threats. Before every move, ask what its last move prepared — and after the game, study the reveal of every trap it set.',
+    w: {}, win: 1, slip: 1
+  };
+  var STYLE_ORDER = ['mirage', 'beginner', 'trapper', 'aggressive', 'tactical', 'defensive', 'positional', 'solid'];
 
   function levelFor(rating) {
     var best = 1;
@@ -353,6 +360,7 @@
    * Resolves {san, engine, notes:[…]}.
    */
   function move(opts) {
+    if (opts.style === 'mirage' && CT.Mirage) return CT.Mirage.move(opts);
     var fen = opts.fen, style = STYLES[opts.style], level = opts.level, notes = [];
     // 1) Opening practice: follow the repertoire tree.
     var rm = repertoireMove(opts.repertoire, opts.history);

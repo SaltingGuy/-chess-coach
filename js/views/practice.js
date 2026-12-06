@@ -276,7 +276,8 @@
         Promise.race([CT.Stockfish.init(), new Promise(function (r) { setTimeout(function () { r(false); }, 12000); })]);
       ready.then(function (ok) {
         if (!ok && !sfMsg) sfMsg = 'Stockfish is not available, so this opponent uses the built-in Trainer Engine (much weaker than Stockfish). This game won\'t count toward milestones.';
-        return O().move({ fen: fen, history: cur.moves.slice(), style: cur.style, level: cur.level, color: botColor, repertoire: cur.rep, useStockfish: !!ok, punishAll: !!cur.punish });
+        return O().move({ fen: fen, history: cur.moves.slice(), style: cur.style, level: cur.level, color: botColor, repertoire: cur.rep, useStockfish: !!ok, punishAll: !!cur.punish,
+          prevMood: cur.mood, opponentRating: (CT.Store.state.profile || {}).rating });
       }).then(function (r) {
         var wait = Math.max(0, 450 - (Date.now() - t0));
         setTimeout(function () {
@@ -287,6 +288,7 @@
           cur.moves.push(mv.san);
           (r.notes || []).forEach(function (n) { n.ply = ply; cur.notes.push(n); });
           cur.engines[r.engine] = (cur.engines[r.engine] || 0) + 1;
+          if (r.mood) cur.mood = r.mood;
           thinking = false;
           refresh();
           CT.Voice.say(mv.san);
@@ -424,6 +426,23 @@
         out.slips++;
         if (n.punish && next === n.punish) { out.slipsPunished++; items.push({ good: true, html: 'Opponent\'s mistake at <b>' + esc(at) + '</b> (better was ' + esc(n.best) + '). You punished it with <b>' + esc(next) + '</b> ✓' + q }); }
         else if (n.punish) { out.slipsMissed++; items.push({ bad: true, html: 'Opponent\'s mistake at <b>' + esc(at) + '</b> (it cost them about ' + n.loss + ' pawns). The punishment was <b>' + esc(n.punish) + '</b>; you played ' + esc(next) + '. Always ask after their move: what did that move leave undefended?' + q }); }
+      }
+      if (n.kind === 'mirage-trap' && next) {
+        out.trapsSet++;
+        if (next === n.bait) {
+          out.trapsFell++;
+          items.push({ bad: true, html: '🎭 Trap at <b>' + esc(at) + '</b>: Mirage expected about ' + n.chance + '% of players to answer <b>' + esc(n.bait) + '</b>, and you did. ' + (n.punish ? '<b>' + esc(n.punish) + '</b> punished it' : 'It was punished') + ' (it cost about ' + n.gain + ' points of winning chance). Lesson: ask what its last move prepared before you answer.' + q });
+        } else items.push({ good: true, html: '🎭 Trap at <b>' + esc(at) + '</b>: the natural-looking <b>' + esc(n.bait) + '</b> (about ' + n.chance + '% of players would play it) would have lost' + (n.punish ? ' to <b>' + esc(n.punish) + '</b>' : '') + '. You avoided it ✓' + q });
+      }
+      if (n.kind === 'mirage-punish' && next !== undefined) {
+        items.push({ bad: true, html: '🎭 Your <b>' + esc(moveNo(n.ply - 1) + ' ' + n.mistake) + '</b> is a known mistake in Mirage\'s repertoire. It answered with the prepared punishment <b>' + esc(n.san) + '</b>.' });
+      }
+      if (n.kind === 'mirage-mood') {
+        var MO = CT.Mirage ? CT.Mirage.MOODS[n.mood] : null;
+        if (MO) items.push({ html: '🎭 At <b>' + esc(moveNo(n.ply)) + '</b> Mirage switched to <b>' + MO.name + '</b> mode: it ' + MO.line + ' (its winning chance was about ' + n.eval + '%).' });
+      }
+      if (n.kind === 'mirage-cost' && next) {
+        items.push({ html: '🎭 <b>' + esc(at) + '</b> was a deliberate gamble: ' + esc(n.best) + ' was objectively a little better (by about ' + n.cost + ' points of winning chance), but ' + esc(n.san) + ' gave you more ways to go wrong.' + q });
       }
       if (n.kind === 'book-mistake' && next && cur.rep && CT.OpeningTree) {
         var tree = CT.OpeningTree.build(cur.rep), kids = CT.OpeningTree.childList(tree, h.slice(0, n.ply + 1).join(' '));
