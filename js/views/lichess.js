@@ -20,8 +20,8 @@
       html += '<section class="card"><h2>1. Your bot\'s token</h2>' +
         (tok ? '<p>✓ A token is saved on this device' + (a ? ' for <strong>' + esc(a.username) + '</strong>' + (upgraded ? ' <span class="tag ok">BOT</span>' : ' <span class="tag bad">not a bot yet</span>') : '') + '.</p>' +
           '<div class="btn-row"><button class="btn" data-act="check">Check account</button><button class="btn" data-act="forget">Forget token</button></div>'
-          : '<p class="small">Paste the token (it starts with <code>lio_</code>) from your <strong>bot</strong> account. It is stored only on this device — never in backups or sync. Don\'t paste it anywhere else.</p>' +
-            '<label class="field">Token<input type="password" class="tok" autocomplete="off" placeholder="lio_…"></label><div class="btn-row"><button class="btn primary" data-act="save">Save and check</button></div>') +
+          : '<p class="small">Paste the token (it starts with <code>lip_</code>) from your <strong>bot</strong> account. It is stored only on this device — never in backups or sync. Don\'t paste it anywhere else.</p>' +
+            '<label class="field">Token<input type="password" class="tok" autocomplete="off" placeholder="lip_…"></label><div class="btn-row"><button class="btn primary" data-act="save">Save and check</button></div>') +
         (acctErr ? '<p class="bad small">' + esc(acctErr) + '</p>' : '') +
         (a && !upgraded && a.count && a.count.all ? '<p class="bad small">This account has played ' + a.count.all + ' game(s), so Lichess will not let it become a bot. Use a fresh account.</p>' : '') + '</section>';
 
@@ -80,7 +80,7 @@
       var act = b.dataset.act;
       if ((b.dataset.ch || act === 'maia') && !L.status().running) { UI.toast('Start Mirage first, so it is online to play when the challenge is accepted.'); return; }
       if (b.dataset.ch) { L.challenge(b.dataset.ch).then(function () { UI.toast('Challenge sent to ' + b.dataset.ch + '. Mirage plays as soon as it is accepted.'); }, function (er) { UI.toast(er.message); }); return; }
-      if (act === 'save') { var t = (v.querySelector('.tok').value || '').trim(); if (!/^lio_/.test(t)) { acctErr = 'That doesn\'t look like a Lichess token (it should start with lio_).'; render(); return; } L.setToken(t); check(); }
+      if (act === 'save') { var t = (v.querySelector('.tok').value || '').trim(); if (t.length < 10 || /\s/.test(t)) { acctErr = 'That doesn\'t look like a Lichess token (it should start with lip_ and have no spaces).'; render(); return; } L.setToken(t); check(); }
       if (act === 'check') check();
       if (act === 'forget') { if (L.status().running) L.stop(); L.setToken(''); acct = null; render(); }
       if (act === 'upgrade') {
