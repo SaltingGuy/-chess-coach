@@ -490,3 +490,7 @@ label.check input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); 
 .lichess-log { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: .6rem .7rem; font-size: .78rem; line-height: 1.45; max-height: 18rem; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .chk { white-space: nowrap; margin-right: .6rem; }
 input.num { width: 5.5rem; display: inline-block; padding: .3rem .4rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
+.lb-board { max-width: 520px; margin: .3rem auto; }
+.lb-clock { display: flex; justify-content: space-between; align-items: center; max-width: 520px; margin: 0 auto; font-size: .95rem; }
+.lb-clock strong { font-variant-numeric: tabular-nums; padding: .1rem .5rem; border-radius: 6px; background: var(--surface2); }
+.lb-clock strong.ticking { background: var(--accent); color: var(--accent-ink); }

@@ -136,6 +136,7 @@
   }
 
   /* ---------------- the runner ---------------- */
+  var lastGame = null;
   var running = false, abort = null, current = null, pauseUntil = 0, listeners = [], logLines = [], lastChallenged = {}, autoTimer = null, wakeLock = null;
   var stats = { accepted: 0, declined: 0 };
 
@@ -145,7 +146,7 @@
   }
   function on(fn) { listeners.push(fn); return function () { listeners = listeners.filter(function (f) { return f !== fn; }); }; }
   function emit() { listeners.forEach(function (f) { try { f(); } catch (e) { /* ignore */ } }); }
-  function status() { return { running: running, me: me, current: current, log: logLines.slice(), pausedFor: Math.max(0, pauseUntil - Date.now()), stats: stats }; }
+  function status() { return { running: running, me: me, current: current, last: lastGame, log: logLines.slice(), pausedFor: Math.max(0, pauseUntil - Date.now()), stats: stats }; }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   function start() {
@@ -229,27 +230,36 @@
   function onState(g, s) {
     var uci = (s.moves || '').split(' ').filter(Boolean), rp;
     try { rp = replay(uci); } catch (e) { log('⚠ ' + e.message); return; }
-    g.sans = rp.sans;
+    g.sans = rp.sans; g.uci = uci; g.fen = rp.game.fen();
+    g.lastMove = uci.length ? { from: uci[uci.length - 1].slice(0, 2), to: uci[uci.length - 1].slice(2, 4) } : null;
+    g.clock = { w: s.wtime, b: s.btime, at: Date.now(), turn: uci.length % 2 === 0 ? 'w' : 'b' };
     scoreTraps(g);
+    emit();
     if (s.status && s.status !== 'started' && s.status !== 'created') { endGame(g, s); return; }
     var turn = uci.length % 2 === 0 ? 'w' : 'b';
     if (turn !== g.color || g.thinkingPly === uci.length || g.sent[uci.length]) return;
     if (!running) return;
-    g.thinkingPly = uci.length;
-    var lv = clockLevel(settings().level, g.color === 'w' ? s.wtime : s.btime, g.color === 'w' ? s.winc : s.binc);
+    g.thinkingPly = uci.length; g.thinking = true; emit();
+    var myMs = g.color === 'w' ? s.wtime : s.btime;
+    var lv = clockLevel(settings().level, myMs, g.color === 'w' ? s.winc : s.binc);
+    // If the last move took too long for this clock (more than a 30th of the time left), think less.
+    if (g.lastThink && g.lastThink > (myMs || 0) / 30) lv = Math.max(1, lv - 2);
+    var t0 = Date.now();
     var useSF = !!(CT.Stockfish && CT.Stockfish.status().state === 'ready');
     CT.Mirage.move({ fen: rp.game.fen(), history: rp.sans.slice(), color: g.color, level: lv, opponentRating: g.oppRating, useStockfish: useSF, prevMood: g.mood }).then(function (r) {
+      g.lastThink = Date.now() - t0; g.thinking = false; g.level = lv;
       if (current !== g) return;
       var m = new CT.Chess(rp.game.fen()).move(r.san);
       if (!m) throw new Error('Mirage chose an illegal move (' + r.san + ')');
       var u = m.from + m.to + (m.promotion || '');
       g.sent[uci.length] = u;
+      log('♟ ' + (Math.floor(uci.length / 2) + 1) + (uci.length % 2 ? '…' : '.') + ' ' + r.san + '  (' + (g.lastThink / 1000).toFixed(1) + ' s, level ' + lv + ')');
       (r.notes || []).forEach(function (n) { g.notes.push(n); if (n.kind === 'mirage-trap') log('🎭 Trap set with ' + n.san + ': ' + n.bait + ' would lose (about ' + n.chance + '% likely).'); if (n.kind === 'mirage-mood') log('🎭 Mood: ' + CT.Mirage.MOODS[n.mood].name + '.'); });
       if (r.mood) g.mood = r.mood;
       return request('POST', '/api/bot/game/' + g.id + '/move/' + u).then(function () { emit(); });
     }).catch(function (e) {
       log('⚠ Move failed: ' + e.message);
-      g.thinkingPly = -1; // allow a retry on the next state update
+      g.thinking = false; g.thinkingPly = -1; // allow a retry on the next state update
     });
   }
 
@@ -268,6 +278,7 @@
     if (g.ended) return;
     g.ended = true;
     if (current === g) current = null;
+    lastGame = g; g.result = null;
     var res = 'unfinished';
     if (s && s.winner) res = s.winner === (g.color === 'w' ? 'white' : 'black') ? 'win' : 'loss';
     else if (s && /draw|stalemate|timeout|outoftime/.test(s.status) && !s.winner) res = 'draw';
@@ -275,6 +286,7 @@
     var traps = g.notes.filter(function (n) { return n.kind === 'mirage-trap' && n.scored; });
     var rec = { id: g.id, date: new Date().toISOString().slice(0, 10), opp: g.opp, oppTitle: g.oppTitle || '', oppRating: g.oppRating, color: g.color, result: res, status: s ? s.status : '', moves: g.sans.length,
       trapsSet: traps.length, trapsFell: traps.filter(function (n) { return n.fell; }).length, rated: g.rated, speed: g.speed };
+    g.result = res; g.status = s ? s.status : '';
     if (res !== 'aborted' && g.sans.length) saveGame(rec);
     log((res === 'win' ? '🏆 Won' : res === 'loss' ? '✗ Lost' : res === 'draw' ? '½ Draw' : '■ Game over') + ' vs ' + g.opp + ' (' + (s ? s.status : 'stream closed') + '). Traps: ' + rec.trapsFell + ' of ' + rec.trapsSet + ' landed.');
     emit();
@@ -321,6 +333,6 @@
     account: account, isBot: isBot, upgrade: upgrade, onlineBots: onlineBots, challenge: challenge,
     start: start, stop: stop, status: status, on: on,
     decide: decide, clockLevel: clockLevel, replay: replay, pickBot: pickBot, speedOf: speedOf,
-    _setBase: function (b) { base = b; }, _setFetch: function (f) { fetchFn = f; }, _reset: function () { running = false; current = null; me = null; logLines = []; lastChallenged = {}; pauseUntil = 0; }
+    _setBase: function (b) { base = b; }, _setFetch: function (f) { fetchFn = f; }, _reset: function () { running = false; current = null; lastGame = null; me = null; logLines = []; lastChallenged = {}; pauseUntil = 0; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

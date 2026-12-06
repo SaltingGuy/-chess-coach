@@ -3,8 +3,43 @@
   'use strict';
   var CT = root.CT, UI = CT.UI, esc = UI.esc;
 
-  function view(v) {
+  function fmtClock(ms) {
+    if (ms == null) return '–:––';
+    ms = Math.max(0, ms); var t = Math.ceil(ms / 1000), m = Math.floor(t / 60), sec = t % 60;
+    return m + ':' + (sec < 10 ? '0' : '') + sec;
+  }
+
+  function view(outer) {
     var L = CT.Lichess, acct = null, acctErr = '', bots = null, botsErr = '', busy = false;
+    outer.innerHTML = '<section class="card lb-watch" hidden><div class="row-between wrap"><h2 class="lb-title">Live game</h2><a class="small lb-link" target="_blank" rel="noopener">open on Lichess ↗</a></div>' +
+      '<div class="lb-clock lb-top"></div><div class="board-host lb-board"></div><div class="lb-clock lb-bottom"></div><p class="small lb-state"></p>' +
+      '<p class="small muted">Watch-only: this board never moves pieces. Stay on this page while Mirage plays — if you switch apps or tabs, your phone may pause it and its clock runs down.</p></section><div class="lb-body"></div>';
+    var v = outer.querySelector('.lb-body'), watch = outer.querySelector('.lb-watch'), board = null, boardFor = null, shownPly = -1;
+
+    /** The live (or last finished) game on a read-only board, with ticking clocks. */
+    function renderBoard() {
+      var st = L.status(), g = st.current || st.last;
+      if (!g || !g.fen || !g.color) { watch.hidden = true; return; }
+      watch.hidden = false;
+      if (!board || boardFor !== g.id) {
+        board = new CT.Board(watch.querySelector('.board-host'), { orientation: g.color, canMove: function () { return false; }, onMove: function () { return false; } });
+        boardFor = g.id; shownPly = -1;
+      }
+      if (shownPly !== g.uci.length) {
+        board.setGame(L.replay(g.uci).game, { lastMove: g.lastMove });
+        shownPly = g.uci.length;
+      }
+      var live = st.current === g, c = g.clock || {}, el = live ? Date.now() - (c.at || Date.now()) : 0;
+      var ms = function (col) { var v0 = c[col]; return v0 == null ? null : v0 - (live && c.turn === col ? el : 0); };
+      var opp = g.color === 'w' ? 'b' : 'w';
+      watch.querySelector('.lb-title').textContent = live ? 'Live: Mirage vs ' + (g.opp || '…') : 'Last game: vs ' + (g.opp || '?');
+      watch.querySelector('.lb-link').href = 'https://lichess.org/' + g.id;
+      watch.querySelector('.lb-top').innerHTML = '<span>' + esc(g.opp || 'Opponent') + (g.oppRating ? ' (' + g.oppRating + ')' : '') + '</span><strong class="' + (live && c.turn === opp ? 'ticking' : '') + '">' + fmtClock(ms(opp)) + '</strong>';
+      watch.querySelector('.lb-bottom').innerHTML = '<span>🎭 Mirage' + (g.mood ? ' · ' + ({ mirage: 'setting traps', executioner: 'converting the win', swindler: 'swindling' })[g.mood] : '') + '</span><strong class="' + (live && c.turn === g.color ? 'ticking' : '') + '">' + fmtClock(ms(g.color)) + '</strong>';
+      watch.querySelector('.lb-state').textContent = !live ? ('Game over: ' + (g.result || '') + (g.status ? ' (' + g.status + ')' : '')) :
+        g.thinking ? 'Mirage is thinking…' : c.turn === g.color ? 'Mirage to move…' : 'Waiting for ' + (g.opp || 'the opponent') + '…';
+    }
+    var tick = setInterval(function () { var st = L.status(); if (st.current) renderBoard(); }, 1000);
 
     function render() {
       var st = L.status(), s = L.settings(), tok = L.getToken(), a = acct || st.me;
@@ -104,10 +139,10 @@
       else { var o = {}; o[k] = +el.value; L.saveSettings(o); }
     });
 
-    var off = L.on(function () { if (!v.contains(document.activeElement) || !/INPUT|SELECT/.test(document.activeElement.tagName)) render(); });
-    render();
+    var off = L.on(function () { renderBoard(); if (!v.contains(document.activeElement) || !/INPUT|SELECT/.test(document.activeElement.tagName)) render(); });
+    render(); renderBoard();
     if (L.getToken() && !L.status().me) check();
-    return function () { off(); };
+    return function () { off(); clearInterval(tick); };
   }
 
   CT.Views = CT.Views || {};
